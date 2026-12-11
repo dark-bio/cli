@@ -1,17 +1,21 @@
 name: audit
 
+# Checks the locked dependencies against the RustSec advisory database and
+# their licenses against the allowlist. It also generates the license notices
+# that releases ship.
 on:
   workflow_call:
   pull_request:
     branches: [ "main" ]
   schedule:
-    - cron: "0 3 * * *"
-
-env:
-  CARGO_TERM_COLOR: always
+    - cron: "17 19 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   audit:
@@ -42,7 +46,8 @@ jobs:
       - name: Generate dependency notices
         run: cargo about generate --locked --fail --config .github/packaging/licenses/about.toml .github/packaging/licenses/notices.hbs --output-file "$RUNNER_TEMP/LICENSES.txt"
 
-      - uses: actions/upload-artifact@v7
+      - name: Upload the dependency notices
+        uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
           name: licenses

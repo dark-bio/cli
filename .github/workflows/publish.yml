@@ -1,9 +1,14 @@
-name: Publish
+name: publish
 
+# Builds the Ark CLI binaries for GitHub releases and updates the Homebrew tap.
+# It also publishes stable releases to crates.io.
 on:
   push:
-    branches: [ 'main' ]
-    tags: [ 'v*' ]
+    branches: [ "main" ]
+    tags: [ "v*" ]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -11,9 +16,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-
-permissions:
-  contents: read
 
 jobs:
   version:
@@ -59,14 +61,16 @@ jobs:
             "$version" "$version" "$prerelease" "$formula" >> "$GITHUB_OUTPUT"
 
   tests:
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/tests.yml
 
   audit:
     uses: ./.github/workflows/audit.yml
 
   build:
+    # Named for its platform alone, since the default name lists all four
+    # matrix values of a leg
+    name: build (${{ matrix.platform }})
     needs: [ version ]
-    name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     env:
       ARK_VERSION: ${{ needs.version.outputs.version }}
@@ -127,7 +131,8 @@ jobs:
           mkdir -p release
           cp target/${{ matrix.target }}/release/ark${{ matrix.suffix }} "release/ark-$ARK_VERSION-${{ matrix.platform }}${{ matrix.suffix }}"
 
-      - uses: actions/upload-artifact@v7
+      - name: Upload the executable
+        uses: actions/upload-artifact@v7
         with:
           name: binary-${{ matrix.platform }}
           path: release/ark-${{ env.ARK_VERSION }}-${{ matrix.platform }}${{ matrix.suffix }}
@@ -148,13 +153,15 @@ jobs:
         if: needs.version.outputs.prerelease == 'false'
         run: cargo publish --dry-run --locked
 
-      - uses: actions/download-artifact@v8
+      - name: Download the executables
+        uses: actions/download-artifact@v8
         with:
           pattern: binary-*
           merge-multiple: true
           path: release
 
-      - uses: actions/download-artifact@v8
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v8
         with:
           name: licenses
           path: release
@@ -183,7 +190,8 @@ jobs:
         if: needs.version.outputs.prerelease == 'false'
         run: cargo run --locked --example winget -- "$ARK_VERSION" "release/ark-$ARK_VERSION-windows-amd64.exe" --output metadata/winget
 
-      - uses: actions/upload-artifact@v7
+      - name: Upload the release metadata
+        uses: actions/upload-artifact@v7
         with:
           name: release-metadata
           path: metadata/
@@ -202,10 +210,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: rust-lang/crates-io-auth-action@v1
+      - name: Get a crates.io token
+        uses: rust-lang/crates-io-auth-action@v1
         id: auth
 
-      - run: cargo publish
+      - name: Publish the crate
+        run: cargo publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
@@ -222,18 +232,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v8
+      - name: Download the executables
+        uses: actions/download-artifact@v8
         with:
           pattern: binary-*
           merge-multiple: true
           path: release
 
-      - uses: actions/download-artifact@v8
+      - name: Download the dependency notices
+        uses: actions/download-artifact@v8
         with:
           name: licenses
           path: release
 
-      - uses: actions/download-artifact@v8
+      - name: Download the release metadata
+        uses: actions/download-artifact@v8
         with:
           name: release-metadata
           path: metadata
@@ -264,13 +277,15 @@ jobs:
       ARK_FORMULA: ${{ needs.version.outputs.formula }}
 
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out the Homebrew tap
+        uses: actions/checkout@v7
         with:
           repository: dark-bio/homebrew-tap
           # Write deploy key on the tap repository.
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
 
-      - uses: actions/download-artifact@v8
+      - name: Download the release metadata
+        uses: actions/download-artifact@v8
         with:
           name: release-metadata
           path: ${{ runner.temp }}/metadata
@@ -306,7 +321,8 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/download-artifact@v8
+      - name: Download the release metadata
+        uses: actions/download-artifact@v8
         with:
           name: release-metadata
           path: metadata

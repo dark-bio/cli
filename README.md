@@ -1,7 +1,7 @@
 # Ark command line interface
 
 [![](https://img.shields.io/crates/v/darkbio-ark.svg)](https://crates.io/crates/darkbio-ark)
-[![](https://github.com/dark-bio/cli/workflows/tests/badge.svg)](https://github.com/dark-bio/cli/actions/workflows/ci.yml)
+[![](https://github.com/dark-bio/cli/actions/workflows/tests.yml/badge.svg)](https://github.com/dark-bio/cli/actions/workflows/tests.yml)
 
 **Built for people. Ready for agents.**
 
