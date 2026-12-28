@@ -1619,7 +1619,7 @@ fn test_renamed_commands_keep_their_help_contracts() {
     assert!(!run.contains("Commands:"));
     let contract = run.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(contract.contains(
-        "JSON task, app (name, version, develop), success, paths, media, stdout or stdout_base64, stderr or stderr_base64, duration_seconds"
+        "JSON task, app (name, version, debug), success, paths, media, stdout or stdout_base64, stderr or stderr_base64, duration_seconds"
     ));
     assert!(run.contains("  ark run app.wasm > report.md\n  ark run app.wasm --json"));
 

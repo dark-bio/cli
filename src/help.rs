@@ -313,7 +313,7 @@ const CONTRACTS: &[Contract] = &[
             time: "loading and running have no overall limit; \
                 --timeout bounds other machine replies, not loading or approvals",
             json: "task, app (name, version, \
-                develop), success, paths, media, stdout or stdout_base64, stderr or \
+                debug), success, paths, media, stdout or stdout_base64, stderr or \
                 stderr_base64, duration_seconds",
             examples: "ark run app.wasm > report.md\nark run app.wasm --json",
         }),

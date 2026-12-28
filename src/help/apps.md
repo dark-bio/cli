@@ -39,7 +39,8 @@ Without --json the report goes to stdout exactly as the app printed it, so
 `ark run app.wasm > report.md` keeps it. With --json the document holds:
 
 - task, the task id
-- app, with name, version and develop from the manifest
+- app, with name and version from the manifest, and debug, true when the
+  manifest sets `develop = true`
 - success, whether the app exited 0 with its output within the limits and
   the report rule, as the sandbox section describes
 - paths, the grants of the owner's data the Ark mounted, in the order of the
