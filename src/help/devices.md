@@ -86,9 +86,9 @@ locked Ark.
 
 ## What status reports
 
-`ark status` shows what the Ark is, how it is trusted and its cloud, pairing
-and lock state. It hints at the next step, such as `ark enroll`, `ark pair`
-or `ark unlock`. With --json the document holds:
+`ark status` shows what the Ark is, how it is trusted and its cloud, notary,
+pairing and lock state. It hints at the next step, such as `ark enroll`,
+`ark pair` or `ark unlock`. With --json the document holds:
 
 - name, the name discovery reported
 - serial, realm and environment, from the attestation, so null on an Ark
@@ -97,16 +97,19 @@ or `ark unlock`. With --json the document holds:
   from the attestation
 - firmware, with version and published, the running build's publish time
 - trust, which is attested, self-signed or pinned
-- synced, whether the Ark synced with the cloud since it booted and its
+- cloud_synced, whether the Ark synced with the cloud since it booted and its
   clock is within 15s of this computer's; it is not a registry check
+- notary_synced, whether the Ark holds a current notary sync, which it needs
+  to load apps
 - paired and unlocked
 - identity, the key's fingerprint, and pubkey, the whole key in hex, which
   only --json carries
 - mismatch, the attested hardware version when the Ark reports another one,
   and null otherwise
 
-On firmware older than this tool supports, synced, paired and unlocked are
-null, and `ark status` exits 5 with firmware-outdated after printing them.
+On firmware older than this tool supports, cloud_synced, notary_synced,
+paired and unlocked are null, and `ark status` exits 5 with
+firmware-outdated after printing them.
 
 ## Emulated Arks
 
@@ -132,9 +135,12 @@ reconnects to check the identity it carries.
 ## Cloud environments
 
 Most requests need the Ark synced with the cloud since it booted. When
-status reports synced, ark reuses that sync, so reads and dry runs work
-offline. Otherwise ark syncs on the first request that needs it, which takes
-the cloud. Approvals reach the phone through the cloud, and `ark genuine`,
+status reports the cloud synced, ark reuses that sync, so reads and dry
+runs work offline. Otherwise ark syncs on the first request that needs it,
+which takes the cloud. Loading an app also takes a current notary sync,
+which carries the notary key and the lists of revoked apps, signers and
+publishers. When the Ark holds none, `ark run` fetches one from the cloud
+first. Approvals reach the phone through the cloud, and `ark genuine`,
 `ark pair` and the firmware commands always talk to it. `ark devices`,
 `ark status` and `ark enroll --cwt` never do.
 

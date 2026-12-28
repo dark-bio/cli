@@ -417,6 +417,15 @@ impl Client {
         self.services.resync(&self.requester, timing.into())
     }
 
+    /// Refreshes the notary key and revocations explicitly, after cloud sync.
+    ///
+    /// [`Ark::execute`] refreshes them only when the Ark holds no current ones.
+    pub fn sync_notary(&self, timing: impl Into<Timing>) -> Result<(), Error> {
+        let timing = timing.into();
+        self.services.sync(&self.requester, timing)?;
+        self.services.resync_notary(&self.requester, timing)
+    }
+
     /// Attaches the companion relay after sync, reusing a connected attachment.
     pub fn attach_relay(&self, timing: impl Into<Timing>) -> Result<(), Error> {
         self.services.relay(&self.requester, timing.into())

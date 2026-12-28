@@ -15,9 +15,9 @@ use std::path::Path;
 
 /// Collects independent diagnostics, skipping checks whose prerequisites failed.
 ///
-/// Cloud sync is explicit, and doctor never pairs or unlocks the Ark to complete
-/// a check. The full checklist is printed before the first failure determines
-/// the exit class.
+/// Cloud and notary sync are explicit, and doctor never pairs or unlocks the Ark
+/// to complete a check. The full checklist is printed before the first failure
+/// determines the exit class.
 pub(crate) fn run(context: &Context) -> Result<(), Error> {
     // Start with this tool's version and whether a newer release is out
     let mut checks = Checks {
@@ -93,6 +93,7 @@ pub(crate) fn run(context: &Context) -> Result<(), Error> {
                 "environment",
                 "firmware",
                 "sync",
+                "notary",
                 "registry",
                 "pairing",
                 "relay",
@@ -159,6 +160,18 @@ pub(crate) fn run(context: &Context) -> Result<(), Error> {
                     }
                 }
             };
+
+            // The notary sync needs supported firmware and a successful cloud sync
+            if !current {
+                checks.skip("notary", "needs a firmware update");
+            } else if !synced {
+                checks.skip("notary", "needs cloud sync");
+            } else {
+                match checks.check("notary", || connection.client.sync_notary(context.timing())) {
+                    Ok(()) => checks.ok("notary", "key and revocations accepted"),
+                    Err(error) => checks.fail("notary", error.into()),
+                }
+            }
 
             // The registry answers only after a successful sync
             if synced {
@@ -382,6 +395,7 @@ mod tests {
                     "environment",
                     "firmware",
                     "sync",
+                    "notary",
                     "registry",
                     "pairing",
                     "relay",
@@ -409,6 +423,7 @@ mod tests {
                     "environment",
                     "firmware",
                     "sync",
+                    "notary",
                     "registry",
                     "pairing",
                     "relay",
