@@ -553,7 +553,7 @@ mod tests {
                         device_info(session, synced).into()
                     }
                     Content::NotarySync(request) => {
-                        assert_eq!(request.sync, [0, 0xfb, 0xff, 3]);
+                        assert_eq!(request.sync, [0, 0xfb, 0xff, if synced { 4 } else { 3 }]);
                         stages.send("sync").unwrap();
                         if let Some(error) = &refusal {
                             responder.fail(error.clone(), deadline).unwrap();
@@ -586,13 +586,16 @@ mod tests {
         (peer, observed)
     }
 
-    /// The first run passes the bundle before task creation and the next
-    /// checks the Ark again without contacting the cloud.
+    /// The first run passes the bundle before task creation, the next reuses it
+    /// and an explicit refresh passes a fresh bundle without creating a task.
     #[test]
     fn test_notary_sync_before_creation() {
         // The first run checks cloud setup and notary sync separately
         let clock = test_clock().clock();
-        let (url, requests) = cloud::serve(vec![cloud::response(200, r#"{"sync":"APv/Aw=="}"#)]);
+        let (url, requests) = cloud::serve(vec![
+            cloud::response(200, r#"{"sync":"APv/Aw=="}"#),
+            cloud::response(200, r#"{"sync":"APv/BA=="}"#),
+        ]);
         let (mut peer, stages) = notary_peer(&clock, None);
         let mut ark = cloud::attach(&mut peer, url);
         run(&mut ark, &mut Cursor::new(b"abc"), |_| {}).unwrap();
@@ -600,11 +603,19 @@ mod tests {
             stages.try_iter().collect::<Vec<_>>(),
             ["missing", "missing", "sync", "create"]
         );
-        assert!(requests.recv().unwrap().starts_with("GET /v1/notarysync "));
+        let request = requests.try_recv().unwrap();
+        assert!(request.starts_with("GET /v1/notarysync "));
 
         // The same connection reuses the sync the Ark reports
         run(&mut ark, &mut Cursor::new(b"abc"), |_| {}).unwrap();
         assert_eq!(stages.try_iter().collect::<Vec<_>>(), ["current", "create"]);
+        assert_eq!(requests.try_iter().count(), 0);
+
+        // An explicit refresh replaces even a current bundle
+        ark.client().sync_notary(clock.now() + TIMEOUT).unwrap();
+        assert_eq!(stages.try_iter().collect::<Vec<_>>(), ["sync"]);
+        let request = requests.try_recv().unwrap();
+        assert!(request.starts_with("GET /v1/notarysync "));
         assert_eq!(requests.try_iter().count(), 0);
     }
 

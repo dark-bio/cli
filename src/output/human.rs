@@ -656,7 +656,8 @@ mod tests {
             "installed",
             "returned",
             "verified",
-            "synced",
+            "cloud_synced",
+            "notary_synced",
             "paired",
             "unlocked",
             "active",
@@ -862,6 +863,7 @@ mod tests {
             json!({"name":"environment","result":"ok","detail":"release"}),
             json!({"name":"firmware","result":"ok","detail":"0.12.0-abc, the newest published"}),
             json!({"name":"sync","result":"ok","detail":"keys and clock accepted"}),
+            json!({"name":"notary","result":"ok","detail":"key and revocations accepted"}),
             json!({"name":"registry","result":"ok","detail":"active"}),
             json!({"name":"pairing","result":"ok","detail":"paired and unlocked"}),
             json!({"name":"relay","result":"ok","detail":"attached"}),
@@ -885,6 +887,7 @@ mod tests {
                 "  ✓ environment    release\n",
                 "  ✓ firmware       0.12.0-abc, the newest published\n",
                 "  ✓ sync           keys and clock accepted\n",
+                "  ✓ notary         key and revocations accepted\n",
                 "  ✓ registry       active\n",
                 "  ✓ pairing        paired and unlocked\n",
                 "  ✓ relay          attached\n",
@@ -894,7 +897,7 @@ mod tests {
         );
     }
 
-    /// A failed connection collapses its eight skips into one row, keeps each
+    /// A failed connection collapses its nine skips into one row, keeps each
     /// hint under its check and counts every outcome.
     #[test]
     fn test_checklist_collapses_connection_skips() {
@@ -912,6 +915,7 @@ mod tests {
                 "environment",
                 "firmware",
                 "sync",
+                "notary",
                 "registry",
                 "pairing",
                 "relay",
@@ -936,7 +940,7 @@ mod tests {
                 "\nArk\n",
                 "  ✗ connection     several Arks match\n",
                 "    hint: select one with --device: hardware, emulator\n",
-                "  · 8 checks       skipped without a connection\n",
+                "  · 9 checks       skipped without a connection\n",
                 "\n1 problem, 1 warning",
             )
         );
@@ -945,7 +949,7 @@ mod tests {
         let ascii = checklist(&Theme::test(80, Color::Off, false), &groups);
         assert!(ascii.contains("  ok hardware       1 Ark\n"));
         assert!(ascii.contains("  x connection      several Arks match\n"));
-        assert!(ascii.contains("  - 8 checks        skipped without a connection\n"));
+        assert!(ascii.contains("  - 9 checks        skipped without a connection\n"));
     }
 
     /// Skips of one cause collapse within their group across other rows, while

@@ -155,7 +155,10 @@ fn status_value(connection: &Connection) -> Value {
     json!({"name":connection.device.name(),"serial":serial,
         "hardware":{"version":info.version_str,"revision":info.revision_str,"model":model},
         "firmware":{"version":info.firmware_version,"published":timestamp(info.firmware_publish)},
-        "trust":trust,"environment":env,"realm":realm,"synced":current.then(|| darkbio_connect::cloud_synced(info, &clock)),"paired":current.then_some(info.paired),"unlocked":current.then_some(info.unlocked),
+        "trust":trust,"environment":env,"realm":realm,
+        "cloud_synced":current.then(|| darkbio_connect::cloud_synced(info, &clock)),
+        "notary_synced":current.then_some(info.notary_synced),
+        "paired":current.then_some(info.paired),"unlocked":current.then_some(info.unlocked),
         "identity":hex::encode(connection.identity.key().fingerprint().to_bytes()),
         "pubkey":hex::encode(connection.identity.key().to_bytes()),"mismatch":mismatch})
 }
@@ -214,7 +217,11 @@ fn status_block(theme: &Theme, value: &Value) -> String {
         ("Trust".into(), field("trust")),
         (
             "Cloud".into(),
-            flag("synced", "synced", "not synced", Role::Muted),
+            flag("cloud_synced", "synced", "not synced", Role::Muted),
+        ),
+        (
+            "Notary".into(),
+            flag("notary_synced", "synced", "not synced", Role::Muted),
         ),
         (
             "Pairing".into(),
@@ -586,7 +593,7 @@ mod tests {
             "hardware":{"version":"Ark I","revision":"0.9.0","model":"example-model"},
             "firmware":{"version":"0.12.0-74d557e","published":"2026-10-10T16:27:08Z"},
             "trust":"attested","environment":"release","realm":"hardware",
-            "synced":true,"paired":true,"unlocked":true,
+            "cloud_synced":true,"notary_synced":true,"paired":true,"unlocked":true,
             "identity":"0123456789abcdef","pubkey":"abcdef0123456789","mismatch":null,
         })
     }
@@ -606,6 +613,7 @@ mod tests {
                 "  Environment  release\n\n",
                 "  Trust        \x1b[1m✓\x1b[0m attested\n",
                 "  Cloud        \x1b[1m✓\x1b[0m synced\n",
+                "  Notary       \x1b[1m✓\x1b[0m synced\n",
                 "  Pairing      \x1b[1m✓\x1b[0m paired\n",
                 "  Lock         \x1b[1m✓\x1b[0m unlocked",
             )
@@ -629,8 +637,8 @@ mod tests {
         assert_eq!(rendered.matches("\n\n").count(), 1);
     }
 
-    /// An unverified serial and an unsynced cloud are neutral, while pairing
-    /// and the lock need action.
+    /// An unverified serial and missing syncs are neutral, while pairing and
+    /// the lock need action.
     #[test]
     fn test_status_marks_unverified_and_not_ready_states() {
         // A self-signed or pinned identity carries no attested fields
@@ -640,16 +648,22 @@ mod tests {
         value["realm"] = Value::Null;
         value["environment"] = Value::Null;
         value["hardware"]["model"] = Value::Null;
-        value["synced"] = json!(false);
+        value["cloud_synced"] = json!(false);
+        value["notary_synced"] = json!(false);
         value["paired"] = json!(false);
         value["unlocked"] = json!(false);
         for trust in ["self-signed", "pinned"] {
             value["trust"] = json!(trust);
             let rendered = status_block(&theme, &value);
-            for state in ["unverified", "not synced"] {
+            for (label, state) in [
+                ("Serial", "unverified"),
+                ("Cloud", "not synced"),
+                ("Notary", "not synced"),
+            ] {
+                let row = rendered.lines().find(|line| line.contains(label)).unwrap();
                 assert!(
-                    rendered.contains(&format!("\x1b[38;2;124;128;152m·\x1b[0m {state}")),
-                    "{trust}, {state}"
+                    row.ends_with(&format!("\x1b[38;2;124;128;152m·\x1b[0m {state}")),
+                    "{trust}, {label}"
                 );
             }
             for state in [trust, "not paired", "locked"] {
@@ -660,12 +674,17 @@ mod tests {
             }
         }
 
+        // The cloud sync can be current while the notary sync is missing
+        value["cloud_synced"] = json!(true);
+        let plain = status_block(&Theme::test(80, Color::Off, true), &value);
+        assert!(plain.contains("  Cloud        ✓ synced\n  Notary       · not synced\n"));
+
         // Unknown readiness stays apart from false, with ASCII marks too
-        for key in ["synced", "paired", "unlocked"] {
+        for key in ["cloud_synced", "notary_synced", "paired", "unlocked"] {
             value[key] = Value::Null;
         }
         let rendered = status_block(&theme, &value);
-        for label in ["Cloud", "Pairing", "Lock"] {
+        for label in ["Cloud", "Notary", "Pairing", "Lock"] {
             let row = rendered.lines().find(|line| line.contains(label)).unwrap();
             assert!(row.ends_with("\x1b[38;2;124;128;152m-\x1b[0m"), "{label}");
         }

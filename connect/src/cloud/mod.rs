@@ -495,7 +495,12 @@ impl Services {
             tracing::debug!(target: "darkbio_connect::setup", "reusing device notary synchronization");
             return Ok(());
         }
+        self.resync_notary(requester, timing)
+    }
 
+    /// Passes the cloud's notary sync to the Ark, even if it already holds a
+    /// current one.
+    pub(crate) fn resync_notary(&self, requester: &Requester, timing: Timing) -> Result<(), Error> {
         // Pass the signed bundle to the Ark unchanged
         let cloud = self.cloud.as_ref().ok_or(Error::MissingEnvironment)?;
         let sync = cloud.with_auth(timing, || cloud.notary_sync(timing.io(&self.clock)))?;

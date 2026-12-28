@@ -80,17 +80,17 @@ const CONTRACTS: &[Contract] = &[
     },
     Contract {
         path: "status",
-        paragraph: "It also shows how ark trusts the Ark and whether the Ark is in sync with the \
-            cloud, and hints at the next step. It works offline, unpaired and locked. On \
-            firmware older than ark supports, it prints what it can read, then fails with \
-            firmware-outdated.",
+        paragraph: "It also shows how ark trusts the Ark and whether its cloud and notary \
+            syncs are current, and hints at the next step. It works offline, unpaired and \
+            locked. On firmware older than ark supports, it prints what it can read, then \
+            fails with firmware-outdated.",
         footer: Some(ContractFooter {
             requires: "one Ark, in any state; the cloud is not needed",
             approval: "none",
             time: "seconds",
             json: "name, serial, hardware (version, revision, model), firmware (version, \
-                published), environment, trust, synced, paired, unlocked, mismatch, realm, \
-                identity, pubkey",
+                published), environment, trust, cloud_synced, notary_synced, paired, \
+                unlocked, mismatch, realm, identity, pubkey",
             examples: "ark status\nark --device emulator status --json",
         }),
     },
@@ -146,9 +146,9 @@ const CONTRACTS: &[Contract] = &[
             approval: "none; the person enrolls the Ark in a browser at Ark Hub",
             time: "seconds",
             json: "enrolled, url; --cwt replaces url with name, serial, hardware (version, \
-                revision, model), firmware (version, published), environment, trust, synced, \
-                paired, unlocked, mismatch, realm, identity, pubkey; a failed reconnect \
-                returns enrolled and status (null)",
+                revision, model), firmware (version, published), environment, trust, \
+                cloud_synced, notary_synced, paired, unlocked, mismatch, realm, identity, \
+                pubkey; a failed reconnect returns enrolled and status (null)",
             examples: "ark enroll\nark enroll --cwt attestation.cwt --json",
         }),
     },
@@ -166,7 +166,7 @@ const CONTRACTS: &[Contract] = &[
             beside them. --json describes each path in full, including how the phone words \
             a grant of it. The map never shows a value from the owner's data.",
         footer: Some(ContractFooter {
-            requires: "a paired, unlocked Ark, and the cloud unless status reports synced \
+            requires: "a paired, unlocked Ark, and the cloud unless status reports it synced \
                 (--unlock only if status reports locked)",
             approval: "none; --unlock needs your phone",
             time: "seconds",
@@ -181,7 +181,7 @@ const CONTRACTS: &[Contract] = &[
             command that fills or erases a slot. `ark data show` prints one slot in full, \
             with its origin and requirements.",
         footer: Some(ContractFooter {
-            requires: "a paired, unlocked Ark, and the cloud unless status reports synced \
+            requires: "a paired, unlocked Ark, and the cloud unless status reports it synced \
                 (--unlock only if status reports locked)",
             approval: "none; --unlock needs your phone",
             time: "seconds",
@@ -196,7 +196,7 @@ const CONTRACTS: &[Contract] = &[
             data and of the file that fills it. It also lists the slots that require it, \
             the download it offers and whether this computer's cache holds that download.",
         footer: Some(ContractFooter {
-            requires: "a paired, unlocked Ark, and the cloud unless status reports synced \
+            requires: "a paired, unlocked Ark, and the cloud unless status reports it synced \
                 (--unlock only if status reports locked)",
             approval: "none; --unlock needs your phone",
             time: "seconds",
@@ -236,10 +236,10 @@ const CONTRACTS: &[Contract] = &[
             approval. That upload is never retried, the first failure stops the rest, and \
             copies stay in this computer's cache.",
         footer: Some(ContractFooter {
-            requires: "a paired, unlocked Ark; the cloud unless status reports synced, and \
-                always for a --sample upload's approval; the download host to download a file \
-                not yet cached; for a reference, an offered download; for --sample, empty \
-                personal slots (--unlock only if status reports locked)",
+            requires: "a paired, unlocked Ark; the cloud unless status reports it synced, \
+                and always for a --sample upload's approval; the download host to download \
+                a file not yet cached; for a reference, an offered download; for --sample, \
+                empty personal slots (--unlock only if status reports locked)",
             approval: "on your phone within 1 minute for each --sample file, once its \
                 download is verified; none for a reference; --unlock needs your phone",
             time: "minutes per slot, an hour or more for the variant catalog; network failures \
@@ -359,9 +359,9 @@ const CONTRACTS: &[Contract] = &[
         paragraph: "Runs every check in order and prints the whole report, this computer first, \
             then the Ark. Each check is ok, warn, fail or skip, with a hint where something \
             needs action, and a summary closes the report. It applies no fixes, though its \
-            checks sync the Ark with the cloud and look up the newest ark release, which \
-            local builds and CI skip. The first failed check sets the exit code, which a \
-            warning never does.",
+            checks sync the Ark with the cloud, refresh its notary sync and look up the \
+            newest ark release, which local builds and CI skip. The first failed check \
+            sets the exit code, which a warning never does.",
         footer: Some(ContractFooter {
             requires: "nothing; a check that cannot run is skipped",
             approval: "none",

@@ -41,8 +41,9 @@
 //! proof triggers one refresh and authentication retry. The relay joins once
 //! the Ark sends its first frame for Ark Companion, and stays joined until the
 //! session ends. [`Client::sync`] explicitly refreshes the signed clock and
-//! cloud keys; [`Client::attach_relay`] joins the relay for diagnostics. Status
-//! and enrollment work before either step.
+//! cloud keys, and [`Client::sync_notary`] the notary key and revocations.
+//! [`Client::attach_relay`] joins the relay for diagnostics. Status and
+//! enrollment work before any of these steps.
 //!
 //! [`Device::connect_with_env`] selects cloud routing after authentication on
 //! the same connection. Self-signed and recovery peers need a caller-selected

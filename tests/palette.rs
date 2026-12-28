@@ -1358,7 +1358,7 @@ fn test_doctor_report_keeps_checks_events_and_the_final_error() {
     let version = json_output(&ark(&["--version", "--json"]));
     assert_eq!(document["version"], version["version"]);
 
-    // The flat list keeps each check, including all eight connection skips
+    // The flat list keeps each check, including all nine connection skips
     let checks = document["checks"].as_array().unwrap();
     let names: Vec<_> = checks
         .iter()
@@ -1376,6 +1376,7 @@ fn test_doctor_report_keeps_checks_events_and_the_final_error() {
             "environment",
             "firmware",
             "sync",
+            "notary",
             "registry",
             "pairing",
             "relay",
@@ -1450,7 +1451,7 @@ fn test_doctor_report_keeps_checks_events_and_the_final_error() {
     assert!(stdout.starts_with("This computer\n"));
     assert!(stdout.contains("\n\nArk\n"));
     assert_eq!(stdout.matches("skipped without a connection").count(), 1);
-    assert!(stdout.contains("8 checks"));
+    assert!(stdout.contains("9 checks"));
     let problems = checks
         .iter()
         .filter(|check| check["result"] == "fail")
