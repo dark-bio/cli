@@ -17,7 +17,7 @@ use crate::{
 };
 use darkbio_clock::Clock;
 use darkbio_connect::Client;
-use sha2::{Digest, Sha256};
+use sha2::Digest;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -205,12 +205,9 @@ fn verified(file: &mut File, source: &Source) -> io::Result<bool> {
     if file.metadata()?.len() != source.dataset.size {
         return Ok(false);
     }
-    let mut hash = Sha256::new();
-    let size = io::copy(
-        &mut file.take(source.dataset.size.saturating_add(1)),
-        &mut hash,
-    )?;
-    Ok(size == source.dataset.size && hash.finalize().as_slice() == source.dataset.sha256.unwrap())
+    let (hash, size) =
+        darkbio_connect::sha256(&mut file.take(source.dataset.size.saturating_add(1)))?;
+    Ok(size == source.dataset.size && hash == source.dataset.sha256.unwrap())
 }
 
 /// Reads the download to its end, copying it into the temporary file if any.

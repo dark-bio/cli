@@ -8,9 +8,7 @@
 
 use clap::Parser;
 use semver::Version;
-use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -67,9 +65,8 @@ fn generate(args: &Args) -> Result<(), Error> {
     }
 
     // The installer manifest pins the executable's uppercase SHA-256
-    let mut hash = Sha256::new();
-    io::copy(&mut File::open(&args.binary)?, &mut hash)?;
-    let digest = hex::encode_upper(hash.finalize());
+    let (hash, _) = darkbio_connect::sha256(&mut File::open(&args.binary)?)?;
+    let digest = hex::encode_upper(hash);
 
     // Every manifest shares the package identity and the quoted version, then
     // adds its own fields

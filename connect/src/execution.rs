@@ -10,7 +10,6 @@
 use crate::incoming::Incoming;
 use crate::{Error, Timing, schema};
 use darkbio_wire::protocol::{Message, Requester};
-use sha2::{Digest, Sha256};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::time::Duration;
@@ -80,7 +79,11 @@ pub(crate) fn execute(
 
     // Hash the source before creating a task that the Ark may expire
     progress(ExecutionProgress::Preparing);
-    let (sha256, size) = hash(reader)?;
+    reader.rewind().map_err(read_error)?;
+    let (sha256, size) = crate::sha256(reader).map_err(read_error)?;
+    if size == 0 {
+        return Err(Error::Execution("app is empty".into()));
+    }
     timing.check(clock)?;
     let taskid = requester
         .request(
@@ -265,17 +268,6 @@ fn read_output(
     Ok(output)
 }
 
-/// Hashes the whole source with bounded memory and measures its length.
-fn hash(reader: &mut (impl Read + Seek)) -> Result<([u8; 32], u64), Error> {
-    reader.rewind().map_err(read_error)?;
-    let mut digest = Sha256::new();
-    let size = io::copy(reader, &mut digest).map_err(read_error)?;
-    if size == 0 {
-        return Err(Error::Execution("app is empty".into()));
-    }
-    Ok((digest.finalize().into(), size))
-}
-
 /// Separates an expired source read from other local app read failures.
 fn read_error(error: io::Error) -> Error {
     if error.kind() == io::ErrorKind::TimedOut {
@@ -295,6 +287,7 @@ mod tests {
     use darkbio_clock::Clock;
     use darkbio_wire::protocol::{self, Session};
     use schema::host_to_ark::Content;
+    use sha2::{Digest, Sha256};
     use std::collections::VecDeque;
     use std::io::Cursor;
     use std::sync::{Mutex, mpsc};
@@ -680,6 +673,7 @@ mod tests {
             let (actual, progress) = running.join().unwrap().unwrap();
             assert_eq!(actual, expected, "{size}");
             let observed = observed.lock().unwrap();
+            assert_eq!(observed.digest, Sha256::digest(&bytes).as_slice(), "{size}");
             assert_eq!(observed.size, size as u64, "{size}");
             assert_eq!(observed.bytes, bytes, "{size}");
             assert_eq!(

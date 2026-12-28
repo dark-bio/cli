@@ -131,7 +131,28 @@ pub use timing::Timing;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 use darkbio_wire::protocol;
+use sha2::{Digest, Sha256};
 use std::io;
+
+/// Hashes everything left in a reader with bounded memory, returning the SHA-256
+/// digest and the number of bytes read.
+///
+/// It retries interrupted reads and returns any other read error.
+pub fn sha256(reader: &mut impl io::Read) -> io::Result<([u8; 32], u64)> {
+    let mut digest = Sha256::new();
+    let mut size = 0;
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let count = match reader.read(&mut buffer) {
+            Ok(0) => return Ok((digest.finalize().into(), size)),
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        digest.update(&buffer[..count]);
+        size += count as u64;
+    }
+}
 
 /// Things that can go wrong finding, reaching or talking to an Ark.
 #[derive(Debug, thiserror::Error)]
