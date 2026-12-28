@@ -1,0 +1,5 @@
+# Lock down CODEOWNERS and the workflows
+/.github/ @karalabe
+
+# The winget helper is Rust code that dependency updates may need to change
+/.github/packaging/winget/

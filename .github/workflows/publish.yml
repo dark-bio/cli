@@ -30,6 +30,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Reject tags on unmerged commits; only commits on main may be published
+      - name: Check that the tag is on main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
+
       - name: Select the release version
         id: version
         shell: bash
@@ -63,8 +68,24 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
 
-  audit:
-    uses: ./.github/workflows/audit.yml
+  notices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cargo-about
+        run: cargo install cargo-about --locked --features cli
+
+      - name: Generate dependency notices
+        run: cargo about generate --locked --fail --config .github/packaging/licenses/about.toml .github/packaging/licenses/notices.hbs --output-file "$RUNNER_TEMP/LICENSES.txt"
+
+      - name: Upload the dependency notices
+        uses: actions/upload-artifact@v7
+        with:
+          name: licenses
+          path: ${{ runner.temp }}/LICENSES.txt
+          if-no-files-found: error
+          overwrite: true
 
   build:
     # Named for its platform alone, since the default name lists all four
@@ -140,7 +161,7 @@ jobs:
           overwrite: true
 
   prepare:
-    needs: [ version, build, audit ]
+    needs: [ version, build, notices ]
     runs-on: ubuntu-latest
     env:
       ARK_VERSION: ${{ needs.version.outputs.version }}
@@ -202,6 +223,9 @@ jobs:
     needs: [ version, tests, prepare ]
     if: github.ref_type == 'tag' && needs.version.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
+    # crates.io accepts OIDC tokens only from this environment, so older commits
+    # that predate the main branch check cannot publish
+    environment: crates-io
 
     permissions:
       contents: read
