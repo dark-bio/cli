@@ -72,6 +72,7 @@ pairs! { Setup::None, None;
 }
 
 pairs! { Setup::Cloud, None;
+    NotarySyncRequest => NotarySyncResponse,
     GenuinityProofRequest => GenuinityProofResponse,
     FirmwareUpdateInitRequest => FirmwareUpdateInitResponse,
     FirmwareUpdateUploadRequest => FirmwareUpdateUploadResponse,
@@ -104,7 +105,7 @@ pairs! { Setup::Cloud, Some(APPROVAL_WINDOW);
     SlotUploadStartRequest => SlotUploadStartResponse,
     UnlockRequest => UnlockResponse,
     ExecutionStartRequest => ExecutionStartResponse,
-    SlotRepairRequest => SlotRepairResponse,
+    SlotResetRequest => SlotResetResponse,
     SlotDeleteRequest => SlotDeleteResponse,
 }
 

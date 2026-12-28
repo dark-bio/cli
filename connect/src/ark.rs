@@ -140,6 +140,9 @@ impl Ark {
 
     /// Runs one app on the Ark, from loading it to reading its released result.
     ///
+    /// The Ark loads apps only while it holds a current notary sync, so each run
+    /// first passes it the cloud's when it needs one.
+    ///
     /// It hashes `reader` from its start, creates the task with that digest and
     /// serves the Ark's module requests by seeking to each offset asked for. A
     /// request for any other digest is refused, since the app then pins
@@ -164,6 +167,7 @@ impl Ark {
     ) -> Result<ExecutionOutcome, Error> {
         let timing = timing.into();
         self.services.sync(&self.requester, timing)?;
+        self.services.sync_notary(&self.requester, timing)?;
         execution::execute(&self.requester, &self.incoming, reader, timing, progress)
     }
 

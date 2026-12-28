@@ -1421,7 +1421,7 @@ mod tests {
             |client| {
                 client
                     .send(
-                        schema::SlotRepairRequest::default(),
+                        schema::SlotResetRequest::default(),
                         Timing::inactivity(TIMEOUT),
                     )
                     .map(drop)

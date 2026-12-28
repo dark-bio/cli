@@ -484,6 +484,28 @@ impl Services {
         Ok(true)
     }
 
+    /// Passes the cloud's notary sync to the Ark unless it already holds a
+    /// current one.
+    pub(crate) fn sync_notary(&self, requester: &Requester, timing: Timing) -> Result<(), Error> {
+        // Only the Ark knows whether its notary sync is still current
+        let info = requester
+            .request(crate::schema::DeviceInfoRequest {}, timing.io(&self.clock))?
+            .wait::<crate::schema::DeviceInfoResponse>()?;
+        if info.notary_synced {
+            tracing::debug!(target: "darkbio_connect::setup", "reusing device notary synchronization");
+            return Ok(());
+        }
+
+        // Pass the signed bundle to the Ark unchanged
+        let cloud = self.cloud.as_ref().ok_or(Error::MissingEnvironment)?;
+        let sync = cloud.with_auth(timing, || cloud.notary_sync(timing.io(&self.clock)))?;
+        requester
+            .request(sync, timing.io(&self.clock))?
+            .wait::<crate::schema::NotarySyncResponse>()?;
+        tracing::info!(target: "darkbio_connect::setup", "notary synchronized");
+        Ok(())
+    }
+
     /// Checks device state without a cloud request or a cached host decision.
     pub(crate) fn synced(
         &self,
