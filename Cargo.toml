@@ -30,32 +30,32 @@ test = true
 chrono = { version = "0.4.41", features = ["serde"] }
 clap = { version = "4.5.60", features = ["derive", "string"] }
 darkbio-clock = { version = "0.4", features = ["crossbeam"] }
-darkbio-crypto = { version = "0.21.7", features = ["cbor", "xdsa", "rand"] }
-darkbio-trust = { version = "0.8.3", features = ["release", "staging", "develop"] }
-darkbio-wire = "0.20.0"
+darkbio-crypto = { version = "0.21.10", features = ["cbor", "xdsa", "rand"] }
+darkbio-trust = { version = "0.8.4", features = ["release", "staging", "develop"] }
+darkbio-wire = "0.20.1"
 hex = "0.4.3"
-console = "0.15.11"
+console = "0.16"
 base64 = "0.23.1"
 clap_complete = "4.5"
 directories = "6"
 mio = { version = "1.2", features = ["os-poll", "net"] }
 nusb = "0.2.7"
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 ureq = { version = "3.4", default-features = false, features = ["rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 semver = { version = "1.0.28", features = ["serde"] }
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror = "2.0"
 tracing = "0.1"
 tracing-subscriber = "0.3.23"
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_System_Console", "Win32_System_Threading"] }
 
 [target.'cfg(unix)'.dependencies]
-signal-hook = "0.3"
+signal-hook = "0.4"
 
 [dev-dependencies]
 darkbio-clock = { version = "0.4", features = ["crossbeam", "test-clock"] }

@@ -74,26 +74,34 @@ impl Theme {
         let human = !json;
         let term = std::env::var("TERM").unwrap_or_default();
         let interactive = human && attended && term != "dumb";
-        // Windows needs ANSI processing enabled for colors and live progress
-        #[cfg(windows)]
-        let interactive = interactive && terminal.features().colors_supported();
 
-        // A native Windows console gets exact colors without COLORTERM
-        let native_console = {
-            #[cfg(windows)]
-            {
-                use std::os::windows::io::AsRawHandle;
-                use windows_sys::Win32::System::Console::GetConsoleMode;
-                let mut mode = 0;
-                // Sound, since the call takes the stream's own handle and
-                // writes only the local mode
-                unsafe { GetConsoleMode(terminal.as_raw_handle(), &mut mode) != 0 }
+        // Live progress needs ANSI processing, which a native Windows console
+        // must enable even under NO_COLOR; MSYS terminals already support it.
+        // A native console also gets exact colors without COLORTERM.
+        #[cfg(windows)]
+        let (interactive, native_console) = if interactive {
+            use std::os::windows::io::AsRawHandle;
+            use windows_sys::Win32::System::Console::{
+                ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, SetConsoleMode,
+            };
+            let handle = terminal.as_raw_handle();
+            let mut mode = 0;
+            // Both console calls are sound, since they take the stream's own
+            // handle and the only pointer is to the local mode
+            if unsafe { GetConsoleMode(handle, &mut mode) } != 0 {
+                let ansi = mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+                (
+                    mode == ansi || unsafe { SetConsoleMode(handle, ansi) } != 0,
+                    true,
+                )
+            } else {
+                (terminal.features().is_msys_tty(), false)
             }
-            #[cfg(not(windows))]
-            {
-                false
-            }
+        } else {
+            (false, false)
         };
+        #[cfg(not(windows))]
+        let native_console = false;
 
         // Glyphs need a UTF-8 locale when one is set, except on Windows
         let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
