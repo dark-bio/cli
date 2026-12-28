@@ -98,7 +98,7 @@ pub(crate) fn run(context: &Context, command: args::Data) -> Result<(), Error> {
             approve_change(&context.output, slot.kind, repair);
             if repair {
                 connection.client.call(
-                    schema::SlotRepairRequest { slot: slot.kind },
+                    schema::SlotResetRequest { slot: slot.kind },
                     context.timing(),
                 )?;
             } else {

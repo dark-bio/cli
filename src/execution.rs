@@ -144,14 +144,14 @@ impl<'a> Narration<'a> {
 
 /// Builds the result document before the task or its released report is known.
 fn partial() -> Value {
-    json!({"task":null,"app":{"name":null,"version":null,"develop":null},"success":null,"paths":null,"media":null,"stdout":null,"stderr":null,"duration_seconds":null})
+    json!({"task":null,"app":{"name":null,"version":null,"debug":null},"success":null,"paths":null,"media":null,"stdout":null,"stderr":null,"duration_seconds":null})
 }
 
 /// Prints a released report and its duration, retaining an unsuccessful result.
 fn print(output: &Output, mut value: Value, outcome: ExecutionOutcome) -> Result<(), Error> {
     // Complete the result, keeping output that is not UTF-8 as base64
     let result = &outcome.result;
-    value["app"] = json!({"name":result.name,"version":result.version,"develop":result.develop});
+    value["app"] = json!({"name":result.name,"version":result.version,"debug":result.debug});
     value["success"] = json!(result.success);
     value["paths"] = json!(result.paths);
     value["media"] = json!(result.media);
@@ -302,9 +302,10 @@ mod tests {
             } else {
                 let outcome = ExecutionOutcome {
                     result: schema::ExecutionResultResponse {
+                        id: String::new(),
                         name: "sample app".into(),
                         version: "1.2.3".into(),
-                        develop: true,
+                        debug: true,
                         success: scenario == "success",
                         paths: vec!["v1/sample".into()],
                         media: "text/plain".into(),
@@ -353,7 +354,7 @@ mod tests {
                 assert_eq!(
                     actual,
                     json!({
-                        "task":"7", "app":{"name":null,"version":null,"develop":null},
+                        "task":"7", "app":{"name":null,"version":null,"debug":null},
                         "success":null, "paths":null, "media":null, "stdout":null,
                         "stderr":null, "duration_seconds":null,
                     })
@@ -364,7 +365,7 @@ mod tests {
             assert_eq!(
                 actual,
                 json!({
-                    "task":"7", "app":{"name":"sample app","version":"1.2.3","develop":true},
+                    "task":"7", "app":{"name":"sample app","version":"1.2.3","debug":true},
                     "success":scenario == "success", "paths":["v1/sample"], "media":"text/plain",
                     "stdout_base64":"AP+A", "stderr":"hello\n", "duration_seconds":7,
                 })

@@ -85,7 +85,7 @@ pub(crate) fn execute(
     let taskid = requester
         .request(
             schema::ExecutionCreateRequest {
-                sha256: sha256.to_vec(),
+                digest: sha256.to_vec(),
             },
             timing.io(clock),
         )?
@@ -109,7 +109,7 @@ pub(crate) fn execute(
                 schema::ark_to_host::Content::ExecModuleSize(request) => {
                     if request.taskid != taskid {
                         Err((schema::ReservedErrors::Unspecified, "unknown task"))
-                    } else if request.sha256 != sha256 {
+                    } else if request.digest != sha256 {
                         dependency = true;
                         Err((schema::ReservedErrors::Unspecified, "module not available"))
                     } else {
@@ -119,7 +119,7 @@ pub(crate) fn execute(
                 schema::ark_to_host::Content::ExecModuleRead(request) => {
                     if request.taskid != taskid {
                         Err((schema::ReservedErrors::Unspecified, "unknown task"))
-                    } else if request.sha256 != sha256 {
+                    } else if request.digest != sha256 {
                         Err((schema::ReservedErrors::Unspecified, "module not available"))
                     } else if request.size == 0
                         || request.size > MODULE_READ_SIZE
@@ -289,6 +289,7 @@ fn read_error(error: io::Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cloud::tests as cloud;
     use crate::testing::{Peer, Script, test_clock, wait_deadline};
     use crate::{Ark, TrustMode};
     use darkbio_clock::Clock;
@@ -323,9 +324,10 @@ mod tests {
     fn outcome(success: bool) -> ExecutionOutcome {
         ExecutionOutcome {
             result: schema::ExecutionResultResponse {
+                id: String::new(),
                 name: "sample app".into(),
                 version: "1.2.3".into(),
-                develop: true,
+                debug: true,
                 success,
                 paths: vec!["v1/sample".into()],
                 media: "text/markdown".into(),
@@ -345,7 +347,7 @@ mod tests {
             .request(
                 schema::ExecutionModuleSizeRequest {
                     taskid: 7,
-                    sha256: observed.digest.clone(),
+                    digest: observed.digest.clone(),
                 },
                 session.clock().now() + TIMEOUT,
             )
@@ -358,7 +360,7 @@ mod tests {
                 .request(
                     schema::ExecutionModuleReadRequest {
                         taskid: 7,
-                        sha256: observed.digest.clone(),
+                        digest: observed.digest.clone(),
                         offset: observed.bytes.len() as u64,
                         size: (size.size - observed.bytes.len() as u64).min(1_048_576),
                     },
@@ -395,7 +397,7 @@ mod tests {
                 let mut observed = shared.lock().unwrap();
                 let (stage, response): (_, Message) = match request {
                     Content::ExecCreate(request) => {
-                        observed.digest = request.sha256;
+                        observed.digest = request.digest;
                         (
                             "create",
                             schema::ExecutionCreateResponse { taskid: 7 }.into(),
@@ -474,6 +476,21 @@ mod tests {
         (peer, observed)
     }
 
+    /// Reports fresh cloud setup and the Ark's current notary sync state.
+    fn device_info(session: &Session, notary_synced: bool) -> schema::DeviceInfoResponse {
+        schema::DeviceInfoResponse {
+            cloud_synced: true,
+            cloud_clock: session
+                .clock()
+                .system_time()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+            notary_synced,
+            ..Default::default()
+        }
+    }
+
     /// Serves cloud setup before task creation, refusing any later setup check.
     fn scripted(clock: &Clock, mut script: Script) -> Peer {
         let mut created = false;
@@ -483,19 +500,7 @@ mod tests {
                 if let Content::DeviceInfo(_) = request {
                     assert!(!created, "setup checked after task creation");
                     responder
-                        .reply(
-                            schema::DeviceInfoResponse {
-                                cloud_synced: true,
-                                cloud_clock: session
-                                    .clock()
-                                    .system_time()
-                                    .duration_since(std::time::UNIX_EPOCH)
-                                    .unwrap()
-                                    .as_secs(),
-                                ..Default::default()
-                            },
-                            session.clock().now() + TIMEOUT,
-                        )
+                        .reply(device_info(session, true), session.clock().now() + TIMEOUT)
                         .unwrap();
                     true
                 } else {
@@ -526,6 +531,97 @@ mod tests {
         progress: impl FnMut(ExecutionProgress),
     ) -> Result<ExecutionOutcome, Error> {
         ark.execute(reader, ark.client().clock().now() + TIMEOUT, progress)
+    }
+
+    /// Serves runs on an Ark that starts without a notary sync and may refuse
+    /// the bundle, recording setup and task creation in order.
+    fn notary_peer(
+        clock: &Clock,
+        refusal: Option<schema::Error>,
+    ) -> (Peer, mpsc::Receiver<&'static str>) {
+        let (stages, observed) = mpsc::channel();
+        let mut synced = false;
+        let peer = Peer::spawn(
+            clock,
+            Box::new(move |session, request, responder| {
+                let deadline = session.clock().now() + TIMEOUT;
+                let response: Message = match request {
+                    Content::DeviceInfo(_) => {
+                        stages
+                            .send(if synced { "current" } else { "missing" })
+                            .unwrap();
+                        device_info(session, synced).into()
+                    }
+                    Content::NotarySync(request) => {
+                        assert_eq!(request.sync, [0, 0xfb, 0xff, 3]);
+                        stages.send("sync").unwrap();
+                        if let Some(error) = &refusal {
+                            responder.fail(error.clone(), deadline).unwrap();
+                            return true;
+                        }
+                        synced = true;
+                        schema::NotarySyncResponse {}.into()
+                    }
+                    Content::ExecCreate(_) => {
+                        stages.send("create").unwrap();
+                        schema::ExecutionCreateResponse { taskid: 7 }.into()
+                    }
+                    Content::ExecLoad(_) => schema::ExecutionLoadResponse {}.into(),
+                    Content::ExecStart(_) => schema::ExecutionStartResponse {}.into(),
+                    Content::ExecStatus(_) => schema::ExecutionStatusResponse {
+                        state: schema::ExecutionState::Resolved as i32,
+                    }
+                    .into(),
+                    Content::ExecResult(_) => schema::ExecutionResultResponse {
+                        success: true,
+                        ..Default::default()
+                    }
+                    .into(),
+                    _ => panic!("unexpected request"),
+                };
+                responder.reply(response, deadline).unwrap();
+                true
+            }),
+        );
+        (peer, observed)
+    }
+
+    /// The first run passes the bundle before task creation and the next
+    /// checks the Ark again without contacting the cloud.
+    #[test]
+    fn test_notary_sync_before_creation() {
+        // The first run checks cloud setup and notary sync separately
+        let clock = test_clock().clock();
+        let (url, requests) = cloud::serve(vec![cloud::response(200, r#"{"sync":"APv/Aw=="}"#)]);
+        let (mut peer, stages) = notary_peer(&clock, None);
+        let mut ark = cloud::attach(&mut peer, url);
+        run(&mut ark, &mut Cursor::new(b"abc"), |_| {}).unwrap();
+        assert_eq!(
+            stages.try_iter().collect::<Vec<_>>(),
+            ["missing", "missing", "sync", "create"]
+        );
+        assert!(requests.recv().unwrap().starts_with("GET /v1/notarysync "));
+
+        // The same connection reuses the sync the Ark reports
+        run(&mut ark, &mut Cursor::new(b"abc"), |_| {}).unwrap();
+        assert_eq!(stages.try_iter().collect::<Vec<_>>(), ["current", "create"]);
+        assert_eq!(requests.try_iter().count(), 0);
+    }
+
+    /// A refused notary sync returns the Ark's error before any task exists.
+    #[test]
+    fn test_notary_sync_refusal() {
+        let clock = test_clock().clock();
+        let (url, _requests) = cloud::serve(vec![cloud::response(200, r#"{"sync":"APv/Aw=="}"#)]);
+        let expected = schema::Error::new(0x778, "notary sync refused");
+        let (mut peer, stages) = notary_peer(&clock, Some(expected.clone()));
+        let mut ark = cloud::attach(&mut peer, url);
+        let result = run(&mut ark, &mut Cursor::new(b"abc"), |_| {});
+        assert!(matches!(result, Err(Error::Remote(error)) if error == expected));
+        assert_eq!(
+            stages.try_iter().collect::<Vec<_>>(),
+            ["missing", "missing", "sync"]
+        );
     }
 
     /// Loading precedes approval, and released output retains both streams and
@@ -624,7 +720,7 @@ mod tests {
                 .request(
                     schema::ExecutionModuleSizeRequest {
                         taskid: 7,
-                        sha256: vec![0; 32],
+                        digest: vec![0; 32],
                     },
                     session.clock().now() + TIMEOUT,
                 )
@@ -671,7 +767,7 @@ mod tests {
                         .request(
                             schema::ExecutionModuleReadRequest {
                                 taskid,
-                                sha256: observed.digest.clone(),
+                                digest: observed.digest.clone(),
                                 offset,
                                 size,
                             },
@@ -691,7 +787,7 @@ mod tests {
                     .request(
                         schema::ExecutionModuleReadRequest {
                             taskid: 7,
-                            sha256: observed.digest.clone(),
+                            digest: observed.digest.clone(),
                             offset: 1_048_577,
                             size: 1,
                         },

@@ -7,7 +7,7 @@
 //! HTTP routes and payloads of the Ark cloud API.
 
 use super::{Failure, auth, dns};
-use crate::schema::{CloudSyncFinishRequest, CloudSyncStartRequest};
+use crate::schema::{CloudSyncFinishRequest, CloudSyncStartRequest, NotarySyncRequest};
 use crate::trust::{Environment, Realm};
 use crate::{Identity, Timing};
 use base64::{
@@ -20,9 +20,9 @@ use serde::{Deserialize, de::DeserializeOwned};
 use std::sync::Arc;
 use std::time::Instant;
 
-/// Largest JSON response body read, 64 KiB, enough for cloud certificates,
-/// signed time or registry state.
-const MAX_RESPONSE: u64 = 64 * 1024;
+/// Largest JSON response body read, 1.5 MiB, enough for a 1 MiB notary sync
+/// encoded as base64.
+const MAX_RESPONSE: u64 = 1536 * 1024;
 
 /// Cloud API client for the environment the attestation or the caller selects.
 #[derive(Debug)]
@@ -118,6 +118,11 @@ impl Api {
         deadline: Instant,
     ) -> Result<CloudSyncFinishRequest, Failure> {
         fetch_time(self, challenge, deadline)
+    }
+
+    /// Retrieves the signed notary sync for the Ark to verify.
+    pub(super) fn notary_sync(&self, deadline: Instant) -> Result<NotarySyncRequest, Failure> {
+        fetch_notary_sync(self, deadline)
     }
 
     /// Checks the registry with the Ark's opaque proof, requiring the registered
@@ -225,6 +230,13 @@ struct SignedTime {
     signature: String,
 }
 
+/// Notary key and revocations signed by the cloud.
+#[derive(Deserialize)]
+struct NotarySync {
+    /// Signed bundle encoded as standard base64.
+    sync: String,
+}
+
 /// Registry state of an Ark, as [`Client::genuine`](crate::Client::genuine)
 /// returns it from the cloud.
 ///
@@ -287,6 +299,21 @@ fn fetch_time(
         signature: BASE64_STANDARD
             .decode(time.signature)
             .map_err(|err| format!("invalid cloud time signature encoding: {err}"))?,
+    })
+}
+
+/// Retrieves and decodes the notary sync without interpreting the bundle.
+fn fetch_notary_sync(api: &Api, deadline: Instant) -> Result<NotarySyncRequest, Failure> {
+    let notary: NotarySync = get(
+        api,
+        api.agent.get(format!("{}/notarysync", api.url)),
+        deadline,
+    )
+    .map_err(|err| err.context("failed to fetch notary sync"))?;
+    Ok(NotarySyncRequest {
+        sync: BASE64_STANDARD
+            .decode(notary.sync)
+            .map_err(|err| format!("invalid notary sync encoding: {err}"))?,
     })
 }
 
@@ -467,11 +494,13 @@ pub(super) mod tests {
     /// precision and the challenge in the time route's query.
     #[test]
     fn test_sync_messages() {
-        // Serve binary certificates and a timestamp beyond a double's precision
+        // Serve binary certificates, a timestamp beyond a double's precision
+        // and the largest notary sync the Ark accepts
         let signer = [0, 0xff, 0xfb, 3];
         let crypto = [0xff, 0, 4, 5, 6];
         let signature = [0, 1, 0xfe, 0xff];
         let unixmilli = (1u64 << 53) + 1;
+        let sync = vec![0xfb; 1024 * 1024];
         let (url, requests) = serve(vec![
             response(
                 200,
@@ -489,11 +518,15 @@ pub(super) mod tests {
                 })
                 .to_string(),
             ),
+            response(
+                200,
+                &json!({"sync": BASE64_STANDARD.encode(&sync)}).to_string(),
+            ),
         ]);
 
-        // Both payloads decode unchanged
+        // All three payloads decode unchanged on the shared routes
         let clock = test_clock().clock();
-        let cloud = api(url, Realm::Hardware, &clock);
+        let cloud = api(url, Realm::Emulator, &clock);
         let deadline = clock.now() + TIMEOUT;
         let start = fetch_identity(&cloud, deadline).unwrap();
         assert_eq!(start.signer, signer);
@@ -501,6 +534,7 @@ pub(super) mod tests {
         let finish = fetch_time(&cloud, &[0, 0xfb, 0xff], deadline).unwrap();
         assert_eq!(finish.unixmilli, unixmilli);
         assert_eq!(finish.signature, signature);
+        assert_eq!(fetch_notary_sync(&cloud, deadline).unwrap().sync, sync);
 
         // Each request took its route, with the challenge hex encoded in the query
         assert!(
@@ -514,6 +548,12 @@ pub(super) mod tests {
                 .recv()
                 .unwrap()
                 .starts_with("GET /v1/cloudsync/time?challenge=00fbff HTTP/1.1\r\n")
+        );
+        assert!(
+            requests
+                .recv()
+                .unwrap()
+                .starts_with("GET /v1/notarysync HTTP/1.1\r\n")
         );
     }
 
